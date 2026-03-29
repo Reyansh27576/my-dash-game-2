@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini Dash - Custom Edition</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #2c3e50;
+            font-family: sans-serif;
+        }
+        canvas {
+            background-color: #3498db;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            cursor: pointer;
+            border-radius: 5px;
+        }
+        #controls {
+            margin-top: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 10px;
+            color: white;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            width: 760px;
+        }
+        .control-group {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        input[type="range"] {
+            width: 120px;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="800" height="400"></canvas>
+
+<div id="controls">
+    <div class="control-group">
+        <label for="bgColor">Background Color:</label>
+        <input type="color" id="bgColor" value="#3498db">
+    </div>
+    <div class="control-group">
+        <label for="jumpPower">Jump Power:</label>
+        <input type="range" id="jumpPower" min="-22" max="-8" value="-14" step="1">
+    </div>
+    
+    <div class="control-group">
+        <label for="pColor">Cube Color:</label>
+        <input type="color" id="pColor" value="#f1c40f">
+    </div>
+    <div class="control-group">
+        <label for="gravity">Gravity (Floatiness):</label>
+        <input type="range" id="gravity" min="0.3" max="1.5" value="0.8" step="0.1">
+    </div>
+
+    <div class="control-group">
+        <label for="oColor">Spike Color:</label>
+        <input type="color" id="oColor" value="#e74c3c">
+    </div>
+    <div class="control-group">
+        <label for="gameSpeed">Game Speed:</label>
+        <input type="range" id="gameSpeed" min="3" max="15" value="6" step="1">
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // Get UI Elements
+    const bgColorInput = document.getElementById("bgColor");
+    const pColorInput = document.getElementById("pColor");
+    const oColorInput = document.getElementById("oColor");
+    const jumpPowerInput = document.getElementById("jumpPower");
+    const gravityInput = document.getElementById("gravity");
+    const speedInput = document.getElementById("gameSpeed");
+
+    // Game variables
+    let frames = 0;
+    let score = 0;
+    let gameOver = false;
+    let currentSpeed = parseInt(speedInput.value);
+    let obstacles = [];
+
+    // The Ground
+    const groundHeight = 50;
+    const groundY = canvas.height - groundHeight;
+
+    // The Player (Cube)
+    const player = {
+        x: 100,
+        y: groundY - 40,
+        size: 40,
+        dy: 0,
+        grounded: true,
+        
+        jump: function() {
+            if (this.grounded) {
+                // Read jump power directly from the slider
+                this.dy = parseFloat(jumpPowerInput.value);
+                this.grounded = false;
+            }
+        },
+        
+        update: function() {
+            // Apply gravity from the slider
+            this.dy += parseFloat(gravityInput.value);
+            this.y += this.dy;
+
+            // Stop at ground level
+            if (this.y + this.size >= groundY) {
+                this.y = groundY - this.size;
+                this.dy = 0;
+                this.grounded = true;
+            }
+        },
+        
+        draw: function() {
+            ctx.fillStyle = pColorInput.value; // Read color from picker
+            ctx.fillRect(this.x, this.y, this.size, this.size);
+            
+            // Draw a little face for fun
+            ctx.fillStyle = "black";
+            ctx.fillRect(this.x + 25, this.y + 10, 5, 5);
+            ctx.fillRect(this.x + 10, this.y + 10, 5, 5);
+            ctx.fillRect(this.x + 10, this.y + 25, 20, 5);
+        }
+    };
+
+    // Controls (Spacebar or Click)
+    window.addEventListener("keydown", function(e) {
+        // Prevent spacebar from scrolling the page down
+        if (e.code === "Space") {
+            e.preventDefault(); 
+            if (gameOver) resetGame();
+            else player.jump();
+        }
+    });
+    canvas.addEventListener("mousedown", function() {
+        if (gameOver) resetGame();
+        else player.jump();
+    });
+
+    // Update speed when slider changes
+    speedInput.addEventListener("input", function() {
+        currentSpeed = parseInt(speedInput.value);
+    });
+
+    // Handle Obstacles
+    function handleObstacles() {
+        // Spawn a new obstacle periodically
+        if (frames % 90 === 0) {
+            let size = 40;
+            obstacles.push({
+                x: canvas.width,
+                y: groundY - size,
+                size: size
+            });
+        }
+
+        for (let i = 0; i < obstacles.length; i++) {
+            let obs = obstacles[i];
+            obs.x -= currentSpeed; // Move left based on current speed
+            
+            // Draw obstacle
+            ctx.fillStyle = oColorInput.value; // Read color from picker
+            
+            ctx.beginPath();
+            ctx.moveTo(obs.x + (obs.size / 2), obs.y); 
+            ctx.lineTo(obs.x + obs.size, obs.y + obs.size); 
+            ctx.lineTo(obs.x, obs.y + obs.size); 
+            ctx.closePath();
+            ctx.fill();
+
+            // Collision detection
+            if (player.x < obs.x + obs.size - 10 &&
+                player.x + player.size > obs.x + 10 &&
+                player.y < obs.y + obs.size - 10 &&
+                player.y + player.size > obs.y + 10) {
+                gameOver = true;
+            }
+        }
+
+        // Remove obstacles that pass off screen
+        if (obstacles.length > 0 && obstacles[0].x < -50) {
+            obstacles.shift();
+            score++;
+            // Slowly increase speed as score goes up
+            if (score % 5 === 0) {
+                currentSpeed += 0.5;
+                speedInput.value = currentSpeed; // Update the slider visually
+            }
+        }
+    }
+
+    function resetGame() {
+        player.y = groundY - player.size;
+        player.dy = 0;
+        obstacles = [];
+        score = 0;
+        frames = 0;
+        currentSpeed = parseInt(speedInput.value); // Reset to whatever the slider says
+        gameOver = false;
+        gameLoop();
+    }
+
+    // Main Game Loop
+    function gameLoop() {
+        // Update Canvas Background Color dynamically
+        canvas.style.backgroundColor = bgColorInput.value;
+
+        if (gameOver) {
+            ctx.fillStyle = "rgba(0,0,0,0.5)";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "white";
+            ctx.font = "40px Arial";
+            ctx.fillText("CRASHED!", canvas.width / 2 - 100, canvas.height / 2);
+            ctx.font = "20px Arial";
+            ctx.fillText("Click or press Space to try again", canvas.width / 2 - 140, canvas.height / 2 + 40);
+            return;
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw ground
+        ctx.fillStyle = "#2c3e50";
+        ctx.fillRect(0, groundY, canvas.width, groundHeight);
+        ctx.fillStyle = "white";
+        ctx.fillRect(0, groundY, canvas.width, 2);
+
+        // Update and draw entities
+        player.update();
+        player.draw();
+        handleObstacles();
+
+        // Draw Score
+        ctx.fillStyle = "white";
+        ctx.font = "24px Arial";
+        ctx.fillText("Score: " + score, 20, 40);
+
+        frames++;
+        requestAnimationFrame(gameLoop);
+    }
+
+    // Start game
+    gameLoop();
+</script>
+
+</body>
+</html>
